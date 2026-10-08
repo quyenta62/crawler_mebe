@@ -1,0 +1,13 @@
+node_modules/
+/dist/
+
+# Facebook session / credentials — NEVER commit
+/storage/
+*.state.json
+.env
+.env.*
+!.env.example
+
+# Crawl output and debug dumps (contain personal data)
+/output/
+

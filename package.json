@@ -1,0 +1,31 @@
+{
+  "name": "crawler-mebe",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Phase 1 POC: crawl visible posts from a Facebook group with Playwright",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "crawl": "npm run build --silent && node dist/index.js",
+    "login": "npm run build --silent && node dist/login.js",
+    "lint": "eslint .",
+    "test": "node --import tsx --test test/*.test.ts",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "dotenv": "^18.0.6",
+    "playwright": "^1.63.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.4",
+    "eslint": "^10.12.0",
+    "globals": "^17.13.0",
+    "tsx": "^4.23.15",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.71.1"
+  }
+}
