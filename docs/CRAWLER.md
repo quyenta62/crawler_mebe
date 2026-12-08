@@ -137,7 +137,7 @@ số bài còn lại sau lọc (dùng cho `MAX_POSTS`); `PostStore.seen` là s�
 - Link bị cắt hiển thị trong DOM ("shopee.vn › …") vẫn khớp regex; link nằm trong ảnh thì không.
 - Tên miền trần chỉ nhận TLD trong danh sách để tránh nhận nhầm "ạ.Com" hay email; link dùng TLD khác mà
   không có `http(s)://`/`www.` sẽ lọt, trừ khi JSON/DOM đánh dấu link.
-- Lọc chỉ trong một lần crawl; trùng nội dung giữa các lần crawl/group là việc của lớp lưu trữ (web_mebe).
+- Lọc chỉ trong một lần crawl; trùng nội dung giữa các lần crawl/group do web_mebe xử lý khi hiển thị (`content_hash`, xem `web_mebe/docs/DATABASE.md`).
 
 ## 4. Luồng xử lý
 

@@ -154,7 +154,7 @@ Crawler **không đưa vào kết quả** (terminal, `posts.json`) các bài sau
 `MAX_POSTS` đếm theo số bài **còn lại sau khi lọc**, nên có thể cần nhiều lần scroll hơn (vẫn bị chặn bởi
 `MAX_SCROLLS` và `CRAWL_TIMEOUT_MS`). Log cuối lần crawl có `sharedPostsSkipped`, `linkPostsSkipped`,
 `duplicateContentSkipped`. Chỉ lọc trong **một lần crawl**: crawler không có database nên không so với các
-lần crawl trước hoặc group khác.
+lần crawl trước hoặc group khác (việc đó do web_mebe ẩn bài trùng khi hiển thị).
 
 ## 6. Thay đổi số bài tối đa
 
