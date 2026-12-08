@@ -30,6 +30,10 @@ export interface PostCandidate {
   postedAt: string | null;
   /** Photo URLs; only the JSON source provides them. */
   imageUrls: string[];
+  /** The post re-shares another Facebook post (it carries an attached story). */
+  isShare: boolean;
+  /** The extractor saw a link outside the text: an external URL entity or an external anchor. */
+  hasLink: boolean;
   source: PostSource;
 }
 
@@ -66,6 +70,10 @@ export interface CrawlStats {
   jsonStoriesSeen: number;
   duplicatesSkipped: number;
   foreignPostsSkipped: number;
+  /** Posts left out of the result: shares of other posts, posts with links, repeated text. */
+  sharedPostsSkipped: number;
+  linkPostsSkipped: number;
+  duplicateContentSkipped: number;
   stopReason: string;
 }
 

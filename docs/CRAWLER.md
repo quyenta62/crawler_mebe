@@ -16,6 +16,7 @@ của crawler Phase 1. Hướng dẫn cài đặt và sử dụng nằm ở [REA
 | Chỉ crawl bài đang hiển thị, 20–50 bài | Scroll có giới hạn `MAX_POSTS`, `MAX_SCROLLS`, `CRAWL_TIMEOUT_MS`, dừng sớm khi nhiều lần scroll liên tiếp không có bài mới |
 | Extract post ID, group ID, author, content, URL, posted time | Hai nguồn dữ liệu (xem mục 3), gộp theo post ID |
 | In ra terminal và lưu JSON | `output/terminal-printer.ts` và `output/json-writer.ts` → `output/posts.json` |
+| Bỏ qua bài share, bài chứa link, bài trùng nội dung (2026-12-08) | `PostStore.resolve()` lọc trên dữ liệu đã gộp, xem mục 3.4 |
 | Timeout, retry, error handling, logging, dedupe | `utils/retry.ts`, `utils/logger.ts`, `PostStore` dedupe theo post ID, deadline toàn cục |
 
 Ngoài phạm vi Phase 1: database, Laravel, frontend, API, queue, scheduler, crawl toàn bộ lịch sử group.
@@ -37,7 +38,8 @@ src/
 │   ├── browser.ts               # Launch Chromium, nạp/lưu storage state
 │   ├── session-guard.ts         # Phát hiện login wall / checkpoint / CAPTCHA / group không truy cập được
 │   ├── group.ts                 # Điều hướng tới group, vòng lặp scroll, thu thập bài
-│   ├── post-store.ts            # Dedupe + gộp dữ liệu từ nhiều nguồn theo post ID
+│   ├── post-store.ts            # Dedupe + gộp dữ liệu từ nhiều nguồn theo post ID + lọc bài (share/link/trùng nội dung)
+│   ├── post-filter.ts           # Hàm thuần: containsLink(), contentFingerprint()
 │   ├── post-parser.ts           # FacebookPostParser: parse DOM snapshot của một bài
 │   └── graphql-extractor.ts     # Trích Story từ JSON Facebook (GraphQL + JSON nhúng trong HTML)
 ├── output/
@@ -113,6 +115,30 @@ Mọi selector nằm trong `selectors.ts`; khi Facebook đổi DOM chỉ cần s
 - Bài có URL thuộc group khác (ví dụ bài được share) bị loại.
 - Khối DOM không xác định được post ID bị bỏ qua và được đếm trong log.
 
+### 3.4 Bài bị bỏ qua (`post-store.ts`, `post-filter.ts`)
+
+Lọc diễn ra trên bài **đã gộp** JSON + DOM (vì nội dung đầy đủ / cờ link / cờ share có thể chỉ có ở JSON đến
+sau). Thứ tự: share → link → trùng nội dung; bài bị loại không được đưa vào bộ nhớ "đã thấy nội dung".
+
+| Luật | Tín hiệu |
+| --- | --- |
+| Share | JSON: Story có `attached_story` là object (nhánh này vốn không được duyệt vào nên bài gốc không thành bài riêng). **DOM không nhận ra share**, chỉ JSON |
+| Link | (a) regex trong `content`: `scheme://…`, `www.x.y`, tên miền trần với TLD trong danh sách (`com net org vn info me io ly gl be …`); email không tính. (b) JSON có node `__typename: "ExternalUrl"` trong bài (link trong message hoặc thẻ link preview), không tính comment. (c) DOM có `<a>` dẫn ra ngoài Facebook (`l.facebook.com` hoặc host khác `facebook.com/fb.com/messenger.com/fbcdn.net`) |
+| Trùng nội dung | `contentFingerprint()`: NFC → chữ thường → chỉ giữ chữ + số (kể cả dấu tiếng Việt), gộp khoảng trắng. Giữ bài đứng trước. Nội dung rỗng → không so sánh |
+
+Cờ `isShare`/`hasLink` được OR khi cùng một bài xuất hiện nhiều lần hoặc từ hai nguồn. `PostStore.size` là
+số bài còn lại sau lọc (dùng cho `MAX_POSTS`); `PostStore.seen` là số bài đã thấy, dùng để phát hiện
+`STALL_SCROLLS` và login wall (một đoạn feed toàn bài bị lọc vẫn là "có tiến triển").
+
+**Giới hạn đã biết:**
+- Tên field `attached_story`/`ExternalUrl` là cấu trúc nội bộ của Facebook, được dựng theo fixture chứ chưa
+  đối chiếu trên JSON thật; nếu Facebook đổi tên thì share/link-từ-JSON sẽ không còn bị loại (link trong chữ
+  và link DOM vẫn hoạt động).
+- Link bị cắt hiển thị trong DOM ("shopee.vn › …") vẫn khớp regex; link nằm trong ảnh thì không.
+- Tên miền trần chỉ nhận TLD trong danh sách để tránh nhận nhầm "ạ.Com" hay email; link dùng TLD khác mà
+  không có `http(s)://`/`www.` sẽ lọt, trừ khi JSON/DOM đánh dấu link.
+- Lọc chỉ trong một lần crawl; trùng nội dung giữa các lần crawl/group là việc của lớp lưu trữ (web_mebe).
+
 ## 4. Luồng xử lý
 
 ```text
@@ -123,11 +149,11 @@ parse CLI args + config
   → đợi [role="feed"]
   → lặp (scroll ≤ MAX_SCROLLS, bài < MAX_POSTS, chưa quá CRAWL_TIMEOUT_MS):
         snapshot các bài trong DOM → FacebookPostParser
-        gộp Story từ JSON đã nhận
+        gộp Story từ JSON đã nhận (PostStore lọc share / link / trùng nội dung)
         guard lại (login dialog xuất hiện giữa chừng → dừng scroll)
         scroll, chờ SCROLL_DELAY_MS (+ jitter)
         nếu STALL_SCROLLS lần liên tiếp không có bài mới → dừng
-  → cắt còn MAX_POSTS bài → in terminal → ghi output/posts.json
+  → cắt còn MAX_POSTS bài (đã lọc) → in terminal → ghi output/posts.json
   → khi lỗi: chụp screenshot + HTML vào output/debug/ để chẩn đoán
 ```
 

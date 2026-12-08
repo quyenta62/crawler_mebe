@@ -117,6 +117,45 @@ function extractImageUrls(story: JsonObject): string[] {
   return [...images.values()];
 }
 
+/** Branches that never belong to the post's own link/share state (comments, other stories). */
+const NOISE_KEYS = new Set([...SKIP_KEYS].filter((key) => key !== 'attached_story'));
+
+/** Breadth-first walk of one story (without comments/feedback) until `matches` is true. */
+function storyContains(story: JsonObject, matches: (node: JsonObject) => boolean): boolean {
+  const queue: unknown[] = [story];
+  let visited = 0;
+  while (queue.length > 0 && visited++ < MAX_SEARCH_NODES) {
+    const node = queue.shift();
+    if (Array.isArray(node)) {
+      queue.push(...node);
+    } else if (isObject(node)) {
+      if (matches(node)) return true;
+      for (const [key, value] of Object.entries(node)) {
+        if (NOISE_KEYS.has(key)) continue;
+        if (typeof value === 'object' && value !== null) queue.push(value);
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * A post that re-shares another one carries the original as `attached_story`; on
+ * ordinary posts the key is absent or null. extractStories never enters that branch,
+ * so the original is not reported as a post of its own.
+ */
+function isSharedStory(story: JsonObject): boolean {
+  return storyContains(story, (node) => isObject(node.attached_story));
+}
+
+/**
+ * Links outside the text: Facebook marks URLs in the message (`ranges[].entity`) and
+ * link-preview cards (`attachments[].…target`) with `__typename: "ExternalUrl"`.
+ */
+function hasExternalUrl(story: JsonObject): boolean {
+  return storyContains(story, (node) => node.__typename === 'ExternalUrl');
+}
+
 function storyToCandidate(story: JsonObject): PostCandidate {
   const postId = story.post_id as string;
 
@@ -151,6 +190,8 @@ function storyToCandidate(story: JsonObject): PostCandidate {
     postUrl,
     postedAt: creationTime === null ? null : unixSecondsToIso(creationTime),
     imageUrls: extractImageUrls(story),
+    isShare: isSharedStory(story),
+    hasLink: hasExternalUrl(story),
     source: 'json',
   };
 }

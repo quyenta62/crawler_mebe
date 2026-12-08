@@ -128,6 +128,9 @@ class GroupCrawler {
     jsonStoriesSeen: 0,
     duplicatesSkipped: 0,
     foreignPostsSkipped: 0,
+    sharedPostsSkipped: 0,
+    linkPostsSkipped: 0,
+    duplicateContentSkipped: 0,
     stopReason: 'not_started',
   };
   private readonly page: Page;
@@ -152,6 +155,9 @@ class GroupCrawler {
 
     this.stats.duplicatesSkipped = this.store.duplicates;
     this.stats.foreignPostsSkipped = this.store.foreign;
+    this.stats.sharedPostsSkipped = this.store.skipped('shared');
+    this.stats.linkPostsSkipped = this.store.skipped('link');
+    this.stats.duplicateContentSkipped = this.store.skipped('duplicate_content');
     const posts = this.store.toPosts(this.config.maxPosts);
     logger.info('Crawl finished', { ...this.stats, posts: posts.length });
     return { groupId: this.store.groupId, posts, stats: { ...this.stats } };
@@ -215,9 +221,9 @@ class GroupCrawler {
       logger.warn('Could not read embedded JSON', { error: errorMessage(error) });
       return [] as string[];
     });
-    const before = this.store.size;
+    const before = this.store.seen;
     for (const blob of blobs) this.addJsonText(blob);
-    logger.debug('Embedded JSON processed', { blobs: blobs.length, newPosts: this.store.size - before });
+    logger.debug('Embedded JSON processed', { blobs: blobs.length, newPosts: this.store.seen - before });
   }
 
   private addJsonText(text: string): void {
@@ -318,21 +324,22 @@ class GroupCrawler {
       await this.drainPayloads();
       await this.collectDom();
       await this.drainPayloads();
-      logger.info('Collected', { round, scrolls: this.stats.scrolls, posts: this.store.size });
+      logger.info('Collected', { round, scrolls: this.stats.scrolls, posts: this.store.size, seen: this.store.seen });
 
       if (this.store.size >= this.config.maxPosts) return this.stop('max_posts');
 
       await assertNotBlocked(this.page, this.session);
       if (await hasLoginWall(this.page)) {
-        if (this.store.size === 0) {
+        if (this.store.seen === 0) {
           throw new LoginRequiredError('Facebook shows a login dialog over the group before any post could be read');
         }
         logger.warn('Facebook shows a login dialog; stopping (the crawler does not dismiss it)');
         return this.stop('login_wall');
       }
 
-      stalled = this.store.size === lastSize ? stalled + 1 : 0;
-      lastSize = this.store.size;
+      // Stall detection counts every post seen: a stretch of filtered-out posts is progress.
+      stalled = this.store.seen === lastSize ? stalled + 1 : 0;
+      lastSize = this.store.seen;
       if (stalled >= this.config.stallScrolls) return this.stop('no_new_posts');
       if (this.stats.scrolls >= this.config.maxScrolls) return this.stop('max_scrolls');
       if (this.timeLeft() < this.config.scrollDelayMs + 5_000) return this.stop('deadline');

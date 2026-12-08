@@ -10,6 +10,8 @@ const NON_PROFILE_SEGMENTS = new Set([
   'groups', 'hashtag', 'events', 'photo', 'photo.php', 'photos', 'watch', 'pages', 'reel', 'stories',
   'marketplace', 'gaming', 'login', 'help', 'policies', 'privacy', 'permalink.php', 'story.php', 'sharer',
 ]);
+/** Hosts that are Facebook itself (including CDN and messenger), not a link out. */
+const INTERNAL_HOSTS = /(^|\.)(facebook\.com|fb\.com|messenger\.com|fbcdn\.net)$/;
 const TRAILING_SEE_MORE = /\s*(?:…|\.\.\.)?\s*(?:Xem thêm|See more)\s*$/i;
 
 export interface ParserContext {
@@ -61,6 +63,9 @@ export class FacebookPostParser {
       postedAt: this.extractPostedAt(snapshot),
       // Images come from the JSON source only: feed <img> tags are not rendered yet when snapshotted.
       imageUrls: [],
+      // A re-share cannot be told apart in the DOM; only the JSON source flags it.
+      isShare: false,
+      hasLink: snapshot.links.some((link) => this.isExternalLink(link.href)),
       source: 'dom',
     };
   }
@@ -147,6 +152,15 @@ export class FacebookPostParser {
       // keep raw segment
     }
     return this.context.groupKeys.includes(decoded.toLowerCase());
+  }
+
+  /** Links that leave Facebook, including its l.facebook.com redirector. */
+  private isExternalLink(href: string): boolean {
+    const url = safeUrl(href);
+    if (!url || !/^https?:$/.test(url.protocol)) return false;
+    const host = url.hostname.toLowerCase();
+    if (host === 'l.facebook.com' || host === 'lm.facebook.com') return true;
+    return !INTERNAL_HOSTS.test(host);
   }
 
   private isProfileLink(href: string): boolean {

@@ -31,6 +31,8 @@ test('extracts stories with nested comet_sections and skips shared stories', () 
   ]);
 
   const second = stories.find((s) => s.postId === '987654322');
+  assert.equal(second?.isShare, true);
+  assert.equal(first?.isShare, false);
   // Single photo uses photo_image; the shared story's photo is excluded.
   assert.deepEqual(second?.imageUrls, ['https://scontent.fhan2-1.fna.fbcdn.net/v/t39/p9_526.jpg?oh=abc&oe=6720']);
   assert.equal(second?.authorName, 'Tran Thi B');
@@ -58,4 +60,21 @@ test('caps images per post and ignores non-CDN URLs', () => {
   const [a, b] = extractStoriesFromText(JSON.stringify({ a: story, b: evil }));
   assert.equal(a.imageUrls.length, 10);
   assert.deepEqual(b.imageUrls, []);
+});
+
+test('flags shares and links, but not what only comments or ordinary posts contain', () => {
+  const external = { __typename: 'ExternalUrl', url: 'https://shopee.vn/abc' };
+  const plain = { __typename: 'Story', post_id: '1', message: { text: 'Pass xe', ranges: [] }, attached_story: null };
+  const shared = { __typename: 'Story', post_id: '2', comet_sections: { content: { story: { attached_story: { __typename: 'Story', post_id: '99' } } } } };
+  const inText = { __typename: 'Story', post_id: '3', message: { text: 'xem shopee', ranges: [{ entity: external }] } };
+  const card = { __typename: 'Story', post_id: '4', attachments: [{ styles: { attachment: { target: external } } }] };
+  const commentLink = { __typename: 'Story', post_id: '5', feedback: { comments: [{ message: { ranges: [{ entity: external }] } }] } };
+
+  const byId = new Map(extractStoriesFromText(JSON.stringify([plain, shared, inText, card, commentLink])).map((s) => [s.postId, s]));
+  assert.deepEqual([...byId.keys()], ['1', '2', '3', '4', '5']);
+  assert.deepEqual([byId.get('1')?.isShare, byId.get('1')?.hasLink], [false, false]);
+  assert.deepEqual([byId.get('2')?.isShare, byId.get('2')?.hasLink], [true, false]);
+  assert.deepEqual([byId.get('3')?.isShare, byId.get('3')?.hasLink], [false, true]);
+  assert.deepEqual([byId.get('4')?.isShare, byId.get('4')?.hasLink], [false, true]);
+  assert.deepEqual([byId.get('5')?.isShare, byId.get('5')?.hasLink], [false, false]);
 });

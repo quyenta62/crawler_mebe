@@ -32,6 +32,8 @@ test('extracts all fields from a typical post', () => {
     postUrl: 'https://www.facebook.com/groups/123456789/posts/987654321/',
     postedAt: null,
     imageUrls: [],
+    isShare: false,
+    hasLink: false,
     source: 'dom',
   });
 });
@@ -55,6 +57,18 @@ test('falls back to story_fbid, anonymous heading and longest text block', () =>
   assert.equal(post?.postId, '42');
   assert.equal(post?.authorName, 'Người tham gia ẩn danh');
   assert.equal(post?.content, 'Mọi người cho em hỏi bé 6 tháng nên ăn dặm gì ạ?');
+});
+
+test('flags posts that carry an anchor leaving Facebook', () => {
+  const link = (href: string) => ({ href, text: 'x', ariaLabel: null, inHeading: false });
+  const base = typical.links;
+  const flagged = (extra: string) => parser.parse(snapshot({ ...typical, links: [...base, link(extra)] }))?.hasLink;
+  assert.equal(flagged('https://l.facebook.com/l.php?u=https%3A%2F%2Fshopee.vn%2Fabc'), true);
+  assert.equal(flagged('https://shopee.vn/abc'), true);
+  assert.equal(flagged('https://www.facebook.com/hashtag/pass'), false);
+  assert.equal(flagged('https://scontent.fhan2-1.fna.fbcdn.net/v/a.jpg'), false);
+  assert.equal(flagged('#'), false);
+  assert.equal(parser.parse(typical)?.hasLink, false);
 });
 
 test('reads absolute time hints only', () => {

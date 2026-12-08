@@ -141,6 +141,21 @@ vì Facebook không gửi thời gian cho khu vực này.
 `image_urls` là danh sách link ảnh của bài (tối đa 10, `[]` nếu không có). Đây là link CDN có chữ ký của
 Facebook và **tự hết hạn** sau một thời gian (tham số `oe`); muốn ảnh mới thì crawl lại.
 
+### Những bài bị bỏ qua
+
+Crawler **không đưa vào kết quả** (terminal, `posts.json`) các bài sau:
+
+| Loại | Cách nhận biết |
+| --- | --- |
+| Bài share từ bài viết khác | JSON của Facebook có `attached_story` (bài gốc được chia sẻ) |
+| Bài chứa link | Nội dung có URL (`https://…`, `www.…`, hoặc dạng `shopee.vn/abc`, `bit.ly/x`, `zalo.me/…`), hoặc Facebook đánh dấu link ngoài (`ExternalUrl`, link preview), hoặc bài có link dẫn ra ngoài Facebook |
+| Bài trùng nội dung | Cùng nội dung chữ với một bài **đứng trước** trong lần crawl này (không phân biệt hoa/thường, dấu câu, emoji, khoảng trắng; **có** phân biệt dấu tiếng Việt). Giữ bài đầu tiên (mới nhất khi `FEED_SORT=chronological`). Bài không có chữ (chỉ ảnh) không bao giờ bị coi là trùng |
+
+`MAX_POSTS` đếm theo số bài **còn lại sau khi lọc**, nên có thể cần nhiều lần scroll hơn (vẫn bị chặn bởi
+`MAX_SCROLLS` và `CRAWL_TIMEOUT_MS`). Log cuối lần crawl có `sharedPostsSkipped`, `linkPostsSkipped`,
+`duplicateContentSkipped`. Chỉ lọc trong **một lần crawl**: crawler không có database nên không so với các
+lần crawl trước hoặc group khác.
+
 ## 6. Thay đổi số bài tối đa
 
 Trong `.env`: `MAX_POSTS=50`, hoặc khi chạy:
